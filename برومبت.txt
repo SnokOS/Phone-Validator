@@ -1,0 +1,350 @@
+================================================================================
+        🎯 برومبت احترافي لإنشاء تطبيق "مدقق أرقام الهاتف" كاملًا
+================================================================================
+
+أعطِ هذا البرومبت إلى أي وكيل ذكاء اصطناعي (Claude، GPT، Gemini، Cursor، 
+Aider، Cline، Continue، إلخ) ليبني المشروع من الصفر بنفس الجودة والهيكل.
+
+
+─── المهمة (MISSION) ──────────────────────────────────────────────────────
+
+أنشئ تطبيق سطح مكتب احترافي كامل باسم "Phone Validator" يتحقق من صحة أرقام
+الهواتف الدولية ويحفظ السجل في قاعدة بيانات محلية، مع واجهة عربية بـ PySide6،
+واختبارات شاملة، وCI/CD، وقدرة على التحديث الذاتي.
+
+المشروع تعليمي/مهني — يجب أن يكون قابلًا للنشر على GitHub كقطعة محفظة
+(portfolio piece) تثبت إتقان هندسة البرمجيات.
+
+
+─── المتطلبات التقنية الصارمة (TECH STACK) ────────────────────────────────
+
+اللغة:             Python 3.10+
+إطار UI:           PySide6 (Qt 6)
+تصميم UI:          Qt Designer (.ui files) + pyuic6
+قاعدة البيانات:    SQLite 3 (stdlib sqlite3)
+التحقق الدولي:     phonenumbers (نسخة Python من libphonenumber)
+الاختبارات:        pytest + pytest-cov + unittest.mock
+Lint/Format:       ruff
+CI/CD:             GitHub Actions
+التوزيع:           PyInstaller 6+
+
+لا تستخدم: requests, PyQt5/6 (استخدم PySide6 فقط), Flask, tkinter، 
+           أي قاعدة بيانات أخرى (فقط SQLite)، أي مكتبة إضافية في production
+           سوى PySide6 و phonenumbers.
+
+
+─── المعمارية (ARCHITECTURE) ──────────────────────────────────────────────
+
+هيكل 3 طبقات إلزامي:
+
+1. UI Layer (ui/)
+   - ملفات .ui محررة يدويًا (Qt Designer XML)
+   - main.py يحمّل .ui ويتصل بالأحداث فقط
+   - لا منطق أعمال داخل main.py
+
+2. Logic Layer (core/)
+   - core/validator.py         ← منطق التحقق (لا يستورد PySide6)
+   - core/updater.py           ← منطق GitHub API (لا يستورد PySide6)
+   - core/update_scheduler.py  ← منطق الجدولة (لا يستورد PySide6)
+   - كل شيء قابل للاختبار بدون Qt
+
+3. Storage Layer (storage/)
+   - storage/db.py             ← SQLite CRUD + migration (لا يستورد PySide6)
+
+اختبارات (tests/)
+   - مستخدمة pytest فقط
+   - تستورد من core و storage فقط
+   - لا تفتح أي نافذة Qt
+
+ملفات الجذر:
+   - version.py     ← مصدر واحد للإصدار و GITHUB_REPO
+   - main.py        ← يربط الطبقات
+   - setup.py       ← تثبيت تلقائي
+   - build.py       ← PyInstaller
+   - requirements.txt / requirements-dev.txt
+   - pytest.ini / pyproject.toml
+   - install.sh / install.bat
+
+
+─── الهيكل الكامل للملفات (FILE STRUCTURE) ────────────────────────────────
+
+phone-validator/
+├── .github/workflows/
+│   ├── tests.yml
+│   └── release.yml
+├── core/
+│   ├── __init__.py
+│   ├── validator.py
+│   ├── updater.py
+│   └── update_scheduler.py
+├── storage/
+│   ├── __init__.py
+│   └── db.py
+├── ui/
+│   ├── main_window.ui
+│   ├── details_dialog.ui
+│   ├── ui_main.py           (مولّد — لا تكتبه يدويًا)
+│   └── details_dialog_ui.py (مولّد)
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── test_db.py
+│   ├── test_updater.py
+│   ├── test_update_scheduler.py
+│   └── test_version.py
+├── main.py
+├── setup.py
+├── build.py
+├── version.py
+├── requirements.txt
+├── requirements-dev.txt
+├── pytest.ini
+├── pyproject.toml
+├── install.sh
+├── install.bat
+├── .gitignore
+├── README.md
+└── LICENSE
+
+
+─── الميزات المطلوبة (FEATURES) ───────────────────────────────────────────
+
+1. التحقق من الأرقام
+   - إدخال رقم يدويًا + اختيار الدولة (combo box)
+   - استخراج: is_valid, country, operator, formatted
+   - معالجة: رقم فارغ، صيغة خاطئة، رقم غير صالح
+
+2. قاعدة البيانات (SQLite)
+   - جدول history بـ: id, raw_number, is_valid, country, operator,
+     formatted, note, created_at
+   - CRUD كامل: add, all, get, update_note, delete, clear
+   - Migration تلقائي: لو الجدول موجود بدون عمود note، أضفه
+   - اختبار migration إجباري (يبني schema قديمًا ويتحقق)
+
+3. Model/View
+   - QStandardItemModel (6 أعمدة: التاريخ، الرقم، الحالة، الدولة، 
+     المشغل، ملاحظة)
+   - QSortFilterProxyModel مخصص مع:
+       * set_search(text) — يبحث في: الرقم، الدولة، المشغل، الملاحظة
+       * set_validity(mode) — all/valid/invalid
+       * filterAcceptsRow يجمع الاثنين
+   - تخزين entry_id في Qt.UserRole للوصول إليه لاحقًا
+   - mapToSource قبل كل عملية على الـ model
+
+4. البحث والفلترة
+   - QLineEdit للبحث مع debounce 150ms (QTimer.singleShot)
+   - QComboBox للفلترة (الكل/صالح/غير صالح)
+   - يعملان معًا
+   - شريط الحالة يعرض "عرض N من M سجل"
+
+5. التفاصيل والملاحظات
+   - نقرة مزدوجة على الصف → تفتح QDialog مودالية
+   - زر "عرض التفاصيل" يفتح نفس النافذة
+   - النافذة تعرض: الرقم الأصلي، الحالة، الدولة، المشغل،
+     التنسيق الدولي، الملاحظة، التاريخ
+   - نسخ الرقم للحافظة (QApplication.clipboard)
+   - تعديل الملاحظة → إرسال Signal note_saved(int) → 
+     تحديث الجدول
+
+6. تصدير CSV
+   - QFileDialog.getSaveFileName
+   - utf-8-sig للدعم العربي في Excel
+   - تصدير ما هو ظاهر فقط (بعد الفلترة عبر proxy)
+   - قراءة البيانات من db.get(id) وليس من الـ model
+
+7. التحديثات
+   - core/updater.py: check_for_update(repo, current) → UpdateCheckResult
+   - حالات: newer/current/no_releases/not_configured/api_error/network_error
+   - core/update_scheduler.py: should_check(last_iso, hours=24)
+   - QSettings لحفظ آخر فحص و آخر إصدار مرئي
+   - QThreadPool + QRunnable للشبكة (لا تجميد)
+   - فحص صامت بعد 2 ثانية من الإقلاع، مرة كل 24 ساعة
+   - عند توفر تحديث: زر يتحول إلى "🎉 تحديث vX.Y.Z" بدون نافذة
+   - زر "فحص التحديثات" موجود دائمًا
+   - عند فشل الشبكة: تحذير فقط، التطبيق يعمل عاديًا
+
+8. سكريبت الإعداد (setup.py)
+   - argparse مع خيارات:
+       * (بدون) — تثبيت كامل + اختبارات + فتح
+       * --reinstall — مسح .venv + ملفات UI + تثبيت نظيف
+       * --no-launch — تحقق فقط
+       * --skip-tests / --skip-venv / --skip-update-check
+       * --version — يطبع الإصدار ويخرج
+   - إعادة تشغيل ذاتي داخل .venv (مع تجنّب حلقة --reinstall)
+   - فحص Linux Qt libraries مع إرشاد واضح
+   - Smoke test (استيراد + validator + SQLite) قبل الاختبارات
+
+9. الإصدار في الواجهة
+   - QLabel في يمين شريط الحالة (addPermanentWidget)
+   - يظهر v1.0.0 بخط monospace
+   - عنوان النافذة يحتوي الإصدار
+
+
+─── الاختبارات المطلوبة (TESTS) ──────────────────────────────────────────
+
+35 اختبارًا موزعة هكذا:
+
+tests/test_db.py (15):
+  - test_add_returns_entry_with_id
+  - test_add_invalid_number
+  - test_all_empty_at_start
+  - test_all_returns_descending_order
+  - test_get_existing
+  - test_get_nonexistent
+  - test_update_note
+  - test_update_note_to_none
+  - test_update_note_arabic_unicode (عربي + إيموجي + صيني)
+  - test_delete_removes_only_target
+  - test_delete_nonexistent_does_not_crash
+  - test_clear_empties_table
+  - test_clear_on_empty_db
+  - test_migration_adds_note_to_old_schema
+  - test_full_crud_cycle
+
+tests/test_updater.py (7) — بـ unittest.mock.patch:
+  - test_not_configured
+  - test_no_releases (HTTP 404)
+  - test_api_error (HTTP 500)
+  - test_network_error (URLError)
+  - test_newer_available
+  - test_current_is_latest
+  - test_empty_tag_name
+
+tests/test_update_scheduler.py (6):
+  - test_first_run
+  - test_too_soon
+  - test_after_24h
+  - test_exactly_24h
+  - test_invalid_timestamp
+  - test_custom_interval
+
+tests/test_version.py (7):
+  - test_parse_full / no_v / short / beta / garbage
+  - test_newer / newer_diff_lengths
+
+جميع الاختبارات:
+  - تعمل في < 1 ثانية
+  - لا تحتاج شبكة
+  - لا تحتاج Qt
+  - تستخدم tmp_path fixture للعزل
+
+
+─── CI/CD (GITHUB ACTIONS) ───────────────────────────────────────────────
+
+tests.yml:
+  - matrix: [ubuntu/windows/macos] × [3.10/3.11/3.12]
+  - Linux: تثبيت Qt libs
+  - QT_QPA_PLATFORM=offscreen
+  - pytest --cov
+  - job منفصل للـ ruff check + format --check
+
+release.yml:
+  - trigger: push tag v*
+  - matrix: 3 أنظمة
+  - pytest قبل البناء
+  - python build.py (PyInstaller --onefile --windowed)
+  - إعادة تسمية المخرجات
+  - upload artifact + softprops/action-gh-release
+  - generate_release_notes: true
+
+
+─── التوزيع (DISTRIBUTION) ────────────────────────────────────────────────
+
+build.py:
+  - يتطلب pyinstaller
+  - يولّد ملفات UI أولًا
+  - --onefile --windowed --name PhoneValidator
+  - --add-data "version.py;." على Windows، "version.py:." على Unix
+  - يطبع المسار والحجم النهائي
+
+storage/db.py:
+  - مسار DB يجب أن يكون بجانب التطبيق (وليس في temp)
+  - استخدم sys.frozen للكشف:
+      if getattr(sys, "frozen", False):
+          APP_DIR = Path(sys.executable).parent
+      else:
+          APP_DIR = Path(__file__).resolve().parent.parent
+
+
+─── قيود إلزامية (HARD CONSTRAINTS) ─────────────────────────────────────
+
+1. لا تستخدم PyQt5 أو PyQt6 — فقط PySide6
+2. لا تستخدم requests — استخدم urllib من stdlib
+3. لا تستخدم مكتبات قاعدة بيانات خارجية — فقط sqlite3
+4. لا تضع منطق أعمال داخل main.py (فقط glue code)
+5. لا تجعل core/ أو storage/ تستورد PySide6
+6. لا تستخدم QTableWidget — استخدم QTableView + Model + Proxy
+7. لا تكتب ui_main.py يدويًا — ولّده بـ pyuic6
+8. لا تجعل الاختبارات تفتح Qt (offscreen أو لا)
+9. لا تجعل فشل الشبكة يعطّل التطبيق (graceful degradation)
+10. لا تحفظ DB في مجلد مؤقت في الوضع المُجمَّد
+11. لا تنسَ تنظيف QThreadPool workers (احتفظ بالمرجع)
+12. لا تنسَ تجنّب حلقة --reinstall عند إعادة التشغيل داخل .venv
+
+
+─── معايير قبول الجودة (ACCEPTANCE CRITERIA) ──────────────────────────────
+
+سيُعتبر المشروع مكتملًا فقط إذا:
+
+1. جميع الملفات أعلاه موجودة وبالمحتوى المطلوب
+2. pytest يمر بالكامل (35/35) في < 1 ثانية
+3. ruff check . يمر بلا أخطاء
+4. python setup.py --version يطبع الإصدار
+5. python setup.py --no-launch --skip-update-check يكمل بنجاح
+6. التطبيق يُفتح ويؤدي هذه السيناريوهات:
+   a. إدخال رقم تونسي صحيح → حفظ + ظهور في الجدول
+   b. إدخال رقم خاطئ → رسالة خطأ + حفظ في الجدول
+   c. البحث بـ "تونس" → تصفية الجدول
+   d. الفلترة "صالح فقط" → إخفاء غير الصالح
+   e. نقرة مزدوجة على صف → نافذة تفاصيل
+   f. تعديل ملاحظة وحفظها → تظهر في الجدول
+   g. تصدير CSV → ملف يفتح في Excel بالعربية
+   h. الضغط على "فحص التحديثات" → يعمل بلا تجميد
+7. build.py ينتج ملفًا تنفيذيًا يعمل على الجهاز
+
+
+─── مخرجات متوقعة (DELIVERABLES) ─────────────────────────────────────────
+
+أعطِ الكود الكامل لكل ملف في ردك، منظمًا بهذا الترتيب:
+
+1. version.py
+2. requirements.txt / requirements-dev.txt
+3. pytest.ini / pyproject.toml / .gitignore
+4. install.sh / install.bat
+5. core/* (4 ملفات)
+6. storage/* (2 ملفات)
+7. ui/*.ui (2 ملفات)
+8. tests/* (6 ملفات)
+9. .github/workflows/*.yml (2 ملفات)
+10. main.py
+11. setup.py
+12. build.py
+13. README.md
+14. ملخص.txt
+15. تعليمات التشغيل النهائية
+
+في نهاية الرد، أضف قسم "التحقق من النجاح" يشرح للمستخدم:
+  - كيف يشغّل الاختبارات
+  - كيف يتحقق من الإصدار
+  - كيف يشغّل التطبيق
+  - كيف يبني الملف التنفيذي
+
+
+─── ملاحظات تنفيذية (IMPLEMENTATION NOTES) ──────────────────────────────
+
+• اكتب الكود كاملًا — لا تختصر بـ "# ..." أو "similar to above"
+• استخدم docstrings موجزة كلما أضفت دالة معقدة
+• اتبع أسلوب ruff (line-length 100، double quotes)
+• التعليقات بالعربية (لأن المشروع تعليمي عربي)
+• أسماء المتغيرات بالإنجليزية (معيار صناعي)
+• الـ UI strings بالعربية
+• التزم بـ Type hints في كل التوقيعات العامة
+• استخدم dataclasses بدل namedtuples
+• تأكد أن كل استثناء له معالجة واضحة
+• أضف logging خفيف (print مع رموز) في setup.py فقط
+• لا تُضف أي مكتبة أخرى خارج المذكور أعلاه
+• تأكد أن الكود يعمل على Linux/macOS/Windows (لا شيء خاص بمنصة)
+
+================================================================================
+                              نهاية البرومبت
+================================================================================
